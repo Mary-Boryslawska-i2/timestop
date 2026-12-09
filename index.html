@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TimeStop</title>
+<meta name="claude:search" content="A demo Microsoft Teams app for timesheets with two views. Consultants see their day drafted from their diary in a Teams chat card and confirm it in one tap or review and edit lines. Programme managers see a weekly readout with status, people behind, nudge buttons and approve or reject with a comment. Navy and white, sample data.">
+<script src="https://cdn.jsdelivr.net/npm/@microsoft/teams-js@2.22.0/dist/MicrosoftTeams.min.js"></script>
+<style>
+:root{
+  --navy:#14254A; --navy2:#1E3364; --blue:#2F6FEB; --red:#E0352B; --amber:#F2B544;
+  --green:#1E8E5A; --ink:#1B1B1F; --muted:#5F6470; --line:#E2E5EC; --pale:#EEF2F9; --bg:#F5F6F9;
+  --check:#FBF1D9;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:"Segoe UI",-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg);font-size:14px}
+button{font:inherit;cursor:pointer}
+.top{display:flex;align-items:center;gap:16px;padding:0 20px;height:52px;background:var(--navy);color:#fff}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px}
+.logo .ts{width:28px;height:28px;border-radius:6px;background:#fff;color:var(--navy);display:grid;place-items:center;font-size:12px;font-weight:800}
+.tabs{display:flex;gap:4px;margin-left:12px}
+.tabs button{background:none;border:0;color:#C9D3EA;padding:16px 12px;border-bottom:3px solid transparent;font-weight:600}
+.tabs button.on{color:#fff;border-bottom-color:var(--red)}
+.demo{margin-left:auto;font-size:12px;color:#C9D3EA;border:1px solid #3A4F80;border-radius:12px;padding:3px 10px}
+.view{display:none;padding:20px;max-width:1180px;margin:0 auto}
+.view.on{display:block}
+.btn{border:2px solid var(--navy);background:var(--navy);color:#fff;font-weight:700;padding:5px 14px;border-radius:2px}
+.btn.ghost{background:#fff;color:var(--navy)}
+.btn.redo{background:#fff;color:var(--red);border-color:var(--red)}
+.btn.sm{padding:2px 10px;font-size:13px}
+.btn:disabled{opacity:.4;cursor:default}
+
+/* consultant */
+.cgrid{display:grid;grid-template-columns:1fr 300px;gap:20px}
+.teams{background:var(--navy);border-radius:10px;padding:8px;display:grid;grid-template-columns:44px 200px 1fr;min-height:560px}
+.rail{display:flex;flex-direction:column;gap:12px;padding-top:40px;align-items:center}
+.rail span{width:22px;height:22px;border-radius:4px;background:#46577E}
+.rail span.on{background:#8EC5F5}
+.chats{background:#fff;border-radius:6px 0 0 6px}
+.chats h4{margin:0;padding:10px 14px;background:var(--pale);font-size:15px}
+.chats div{padding:12px 14px;font-weight:500}
+.chats div.on{background:#E4EAF6;font-weight:700}
+.conv{background:#fff;border-left:1px solid var(--line);border-radius:0 6px 6px 0;display:flex;flex-direction:column}
+.conv h3{margin:0;padding:14px 18px;border-bottom:1px solid var(--line);font-size:17px}
+.msgs{padding:14px 18px;overflow:auto;flex:1}
+.msg{display:flex;gap:10px;margin-bottom:16px}
+.av{flex:none;width:30px;height:30px;border-radius:4px;background:var(--navy);color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center}
+.who{font-weight:700}.who small{font-weight:400;color:var(--muted);margin-left:6px}
+.card{border:1px solid #C9CED9;border-radius:4px;padding:10px 14px;margin-top:6px;max-width:560px}
+.card .hd{font-size:16px;font-weight:700;margin-bottom:6px}.card .hd span{font-weight:400;color:var(--muted)}
+.row{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+.row .t{flex:1}.row .h{font-weight:700;width:52px;text-align:right}
+.row input[type=number]{width:60px;padding:3px;border:1px solid #B9BFCC;border-radius:3px;text-align:right}
+.row input[type=text]{flex:1;padding:3px 6px;border:1px solid #B9BFCC;border-radius:3px}
+.row select{padding:3px;border:1px solid #B9BFCC;border-radius:3px}
+.x{border:0;background:none;color:var(--red);font-size:16px}
+.chk{background:var(--check);padding:7px 10px;margin:8px 0;display:flex;align-items:center;gap:8px}
+.chk b{color:#7A5200}
+.actions{display:flex;gap:8px;margin-top:10px;align-items:center}
+.tot{margin-left:auto;font-weight:700}
+.tot.bad{color:var(--red)}
+.done{color:var(--green);font-weight:600}
+.side h4{margin:0 0 10px;font-size:17px;color:var(--navy)}
+.when{background:var(--pale);padding:12px 16px;margin-bottom:10px}
+.when b{display:block;font-size:17px}
+.week{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:18px}
+.day{background:#fff;border:1px solid var(--line);padding:8px;text-align:center;font-size:12px}
+.day b{display:block;font-size:15px}
+.day.ok{border-top:3px solid var(--green)}.day.dr{border-top:3px solid var(--blue)}.day.pl{border-top:3px solid #B9BFCC;color:var(--muted)}.day.fl{border-top:3px solid var(--amber)}
+.sim{margin-top:14px;font-size:12px;color:var(--muted)}
+.sim button{background:none;border:1px dashed #9AA3B5;color:var(--muted);padding:3px 8px;margin:4px 4px 0 0;border-radius:3px;font-size:12px}
+
+/* PMO */
+.pgrid{display:grid;grid-template-columns:1fr 1.1fr;gap:24px;align-items:start}
+.float{background:var(--pale);padding:16px 22px;margin-bottom:14px}
+.float h4{margin:0 0 6px;color:var(--muted)}
+.float ul,.adds ul{margin:0;padding-left:18px;line-height:1.8}
+.adds{background:var(--navy);color:#fff;padding:16px 22px}
+.adds h4{margin:0 0 8px;color:#8EC5F5}
+.adds li::marker{color:var(--red)}
+.ro{background:var(--pale)}
+.ro .bar{background:var(--navy);color:#fff;padding:12px 20px;font-weight:700;font-size:16px}
+.ro .in{padding:14px 22px 20px}
+.rag{display:flex;gap:14px;align-items:center;margin-bottom:12px}
+.dot{width:44px;height:44px;border-radius:50%}
+.rag b{font-size:22px;display:block}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.tile{background:#fff;border:1px solid #C9CED9;padding:8px 12px}
+.tile b{font-size:20px;display:block}
+.sec{display:flex;align-items:center;justify-content:space-between;margin:12px 0 6px}
+.sec h5{margin:0;font-size:16px}
+.prow{display:flex;align-items:center;gap:10px;background:#fff;padding:6px 12px;margin-bottom:4px}
+.prow .n{flex:1;font-weight:600}.prow .v{width:110px}
+.red{width:10px;height:10px;border-radius:50%;background:var(--red)}
+.nudged{color:var(--green);font-size:12px;font-weight:600;width:84px;text-align:center}
+.rej{background:#fff;border:1px solid var(--line);padding:8px 12px;display:flex;gap:8px;align-items:center}
+.rej b{color:var(--red);white-space:nowrap}
+.rej input{flex:1;padding:4px 6px;border:1px solid #B9BFCC}
+.foot{font-size:11px;color:var(--muted);margin-top:16px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:6px;opacity:0;transition:.25s;pointer-events:none}
+.toast.on{opacity:1}
+@media (max-width:900px){.cgrid,.pgrid{grid-template-columns:1fr}.teams{grid-template-columns:1fr}.rail,.chats{display:none}}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="logo"><div class="ts">TS</div>TimeStop</div>
+  <div class="tabs" id="tabs">
+    <button data-v="consultant" class="on">Consultant</button>
+    <button data-v="pmo">Programme manager</button>
+  </div>
+  <div class="demo">Demo · sample data</div>
+</div>
+
+<!-- CONSULTANT -->
+<section class="view on" id="v-consultant">
+  <div class="cgrid">
+    <div>
+      <div class="teams">
+        <div class="rail"><span class="on"></span><span></span><span></span></div>
+        <div class="chats"><h4>Chat</h4><div class="on">TimeStop</div><div>PS team</div><div>Service desk</div></div>
+        <div class="conv"><h3>TimeStop</h3><div class="msgs" id="msgs"></div></div>
+      </div>
+      <div class="week" id="week"></div>
+      <div class="sim">Demo controls: <button id="reset">Reset demo</button><button id="remind">Show 09:00 reminder</button><button id="friday">Show Friday week check</button></div>
+    </div>
+    <div class="side">
+      <h4>When the consultant sees it</h4>
+      <div class="when"><b>17:00</b>Teams message: “Your day is drafted”</div>
+      <div class="when"><b>09:00 next day</b>One reminder, only if not confirmed</div>
+      <div class="when"><b>Friday</b>Whole-week check before Monday submission</div>
+      <h4 style="margin-top:20px">How a day is drafted</h4>
+      <div class="when" style="font-size:13px;line-height:1.6">1 Read diary @ 17:00 · 2 Match to project code, customer and Float plan · 3 Check gaps, clashes, duplicates · 4 Confirm all, or review · 5 Write to Float</div>
+    </div>
+  </div>
+</section>
+
+<!-- PMO -->
+<section class="view" id="v-pmo">
+  <div class="pgrid">
+    <div>
+      <h3 style="margin:0 0 12px;font-size:19px;color:var(--navy)">Float already reports; TimeStop fills the gap</h3>
+      <div class="float"><h4>Float already shows</h4><ul><li>Hours logged, by person and project</li><li>Capacity, leave and the schedule</li><li>Utilisation and budget reports</li></ul></div>
+      <div class="adds"><h4>TimeStop adds only what Float can’t</h4><ul><li>Days drafted from the diary but not yet confirmed</li><li>Diary vs Float mismatches and duplicates</li><li>A one-tap nudge with the person’s own draft</li><li>One-click approve, or reject with a short comment</li><li>A time-stamped audit trail behind every hour</li></ul></div>
+    </div>
+    <div class="ro">
+      <div class="bar">TimeStop · PS readout · Tue 8 Dec, 09:00</div>
+      <div class="in">
+        <div class="rag"><div class="dot" id="dot"></div><div><b id="ragt"></b><span id="ragd"></span></div></div>
+        <div class="tiles">
+          <div class="tile"><b id="t-behind"></b>people behind</div>
+          <div class="tile"><b id="t-float"></b>not yet in Float</div>
+          <div class="tile"><b id="t-dup"></b>duplicates to fix</div>
+        </div>
+        <div class="sec"><h5 id="nudge-h"></h5><button class="btn sm" id="nudgeall">Nudge all</button></div>
+        <div id="nudges"></div>
+        <div class="sec"><h5 id="appr-h"></h5><button class="btn sm" id="apprall">Approve all</button></div>
+        <div id="approvals"></div>
+        <div id="rejbox"></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot">Sample data shaped on Float, 30 Nov–4 Dec 2026; approvals illustrative; names hidden (role, region shown). Audit log: <span id="audit">no actions yet</span></div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ---------- Teams (optional: runs in a browser too) ----------
+const params = new URLSearchParams(location.search);
+try { if (window.microsoftTeams && window.parent !== window) microsoftTeams.app.initialize().then(()=>{document.body.dataset.teams=1}).catch(()=>{}); } catch(e){}
+
+const $ = id => document.getElementById(id);
+const toast = t => { const el=$('toast'); el.textContent=t; el.classList.add('on'); clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove('on'),2600); };
+const audit = [];
+const log = t => { const d=new Date(); audit.unshift(`${d.toTimeString().slice(0,5)} ${t}`); $('audit').textContent = audit.slice(0,4).join(' · '); };
+
+// ---------- tabs ----------
+function show(v){ document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v)); }
+$('tabs').onclick = e => { if(e.target.dataset.v) show(e.target.dataset.v); };
+show(params.get('view')==='pmo' ? 'pmo' : 'consultant');
+
+// ---------- consultant state (sample) ----------
+const PROJECTS = ['NS 58096 · On site (code only)','West Midlands · iBase discussion','Kent & Essex · i2 Deployment','Staffordshire · Training','Internal · Non-billable','Professional development'];
+let S;
+function resetC(){
+  S = {
+    mode:'card', confirmed:false, dupFixed:false, extra:[],
+    lines:[
+      {time:'',    text:'On site, all day · NS 58096 (code only)', p:0, h:6.0},
+      {time:'11:00',text:'iBase discussion · West Midlands',       p:1, h:1.0},
+      {time:'13:00',text:'i2 Deployment · Kent & Essex',          p:2, h:1.0},
+    ],
+    week:[
+      {d:'Mon 30 Nov',h:16,s:'fl',l:'Logged twice'},
+      {d:'Tue 1 Dec',h:8,s:'dr',l:'Drafted 17:00'},
+      {d:'Wed 2 Dec',h:7.5,s:'pl',l:'Float plan'},
+      {d:'Thu 3 Dec',h:7.5,s:'pl',l:'Float plan'},
+      {d:'Fri 4 Dec',h:7.5,s:'pl',l:'Float plan'},
+    ]
+  };
+  renderC();
+}
+const total = () => S.lines.reduce((a,l)=>a+(+l.h||0),0);
+const fmt = h => (+h).toFixed(1)+' h';
+
+function renderC(){
+  const t = total();
+  let card = `<div class="hd">Your day is drafted <span>· Tue 1 Dec · ${fmt(t)}</span></div>`;
+  if (S.mode==='card' || S.confirmed){
+    card += S.lines.map(l=>`<div class="row"><div class="t">${l.time?l.time+' ':''}${l.text}</div><div class="h">${fmt(l.h)}</div></div>`).join('');
+  } else {
+    card += S.lines.map((l,i)=>`<div class="row">
+      <select data-i="${i}" data-k="p">${PROJECTS.map((p,j)=>`<option value="${j}" ${j==l.p?'selected':''}>${p}</option>`).join('')}</select>
+      <input type="text" data-i="${i}" data-k="time" value="${l.time}" placeholder="time" style="flex:0 0 60px">
+      <input type="number" step="0.5" min="0" data-i="${i}" data-k="h" value="${l.h}">
+      <button class="x" data-del="${i}" title="Remove">✕</button></div>`).join('');
+    card += `<div class="actions"><button class="btn ghost sm" id="addl">+ Add line</button></div>`;
+  }
+  if (!S.dupFixed) card += `<div class="chk"><b>Check</b> · Mon 30 Nov logged twice (16 h) <button class="btn ghost sm" id="fixdup" style="margin-left:auto">Keep one (8 h)</button></div>`;
+  if (S.confirmed){
+    card += `<div class="actions"><span class="done">✓ Confirmed · ${fmt(t)} written to Float</span></div>`;
+  } else if (S.mode==='card'){
+    card += `<div class="actions"><button class="btn" id="confirm">Confirm all</button><button class="btn ghost" id="review">Review</button></div>`;
+  } else {
+    const ok = Math.abs(t-8)<0.01;
+    card += `<div class="actions"><button class="btn" id="save">Confirm</button><button class="btn ghost" id="cancel">Cancel</button><span class="tot ${ok?'':'bad'}">${fmt(t)} of 8.0 h</span></div>`;
+  }
+  let html = `<div class="msg"><div class="av">TS</div><div><div class="who">TimeStop<small>17:00</small></div><div class="card">${card}</div></div></div>`;
+  S.extra.forEach(m=> html += `<div class="msg"><div class="av">TS</div><div><div class="who">TimeStop<small>${m.at}</small></div><div class="card">${m.body}</div></div></div>`);
+  $('msgs').innerHTML = html;
+  $('week').innerHTML = S.week.map(w=>`<div class="day ${w.s}">${w.d}<b>${fmt(w.h)}</b>${w.l}</div>`).join('');
+}
+
+$('msgs').addEventListener('click', e=>{
+  const id = e.target.id;
+  if (id==='confirm' || id==='save'){
+    if (id==='save' && Math.abs(total()-8)>0.01 && !S.warned){ S.warned=true; toast(`This day totals ${fmt(total())}, not 8.0 h. Click Confirm again to keep it.`); return; }
+    S.confirmed = true; S.mode='card';
+    S.week[1] = {d:'Tue 1 Dec',h:total(),s:'ok',l:'Confirmed'};
+    PM.confirmedH += total(); PM.floatGap = Math.max(0,PM.floatGap-total()); renderP();
+    log('Consultant confirmed Tue 1 Dec'); toast('Confirmed · written to Float');
+  }
+  if (id==='review'){ S.mode='edit'; }
+  if (id==='cancel'){ S.mode='card'; }
+  if (id==='addl'){ S.lines.push({time:'',text:PROJECTS[4],p:4,h:0.5}); }
+  if (id==='fixdup'){ S.dupFixed=true; S.week[0]={d:'Mon 30 Nov',h:8,s:'ok',l:'Duplicate removed'}; PM.dups=Math.max(0,PM.dups-1); renderP(); log('Duplicate fixed Mon 30 Nov'); toast('Duplicate removed · Mon 30 Nov now 8.0 h'); }
+  if (e.target.dataset.del!==undefined){ S.lines.splice(+e.target.dataset.del,1); }
+  renderC();
+});
+$('msgs').addEventListener('change', e=>{
+  const i=e.target.dataset.i, k=e.target.dataset.k; if(i===undefined) return;
+  S.lines[i][k] = k==='time' ? e.target.value : +e.target.value;
+  if (k==='p') S.lines[i].text = PROJECTS[+e.target.value];
+  setTimeout(renderC,0);
+});
+$('reset').onclick = resetC;
+$('remind').onclick = ()=>{ if(S.confirmed){toast('Already confirmed: no reminder is sent');return;}
+  S.extra.push({at:'Wed 09:00',body:'<div class="hd">Reminder <span>· Tue 1 Dec not confirmed yet</span></div>Your draft is above. One tap to confirm. This is the only reminder.'}); renderC(); };
+$('friday').onclick = ()=>{ const wk=S.week.reduce((a,w)=>a+w.h,0);
+  S.extra.push({at:'Fri 16:00',body:`<div class="hd">Week check <span>· 30 Nov–4 Dec · ${fmt(wk)}</span></div>`+
+    S.week.map(w=>`<div class="row"><div class="t">${w.d} · ${w.l}</div><div class="h">${fmt(w.h)}</div></div>`).join('')+
+    `<div class="actions"><button class="btn sm" onclick="toast('Week submitted for approval');this.disabled=true">Submit week</button></div>`}); renderC(); };
+
+// ---------- PMO state (sample, matches deck slide 7) ----------
+let PM;
+function resetP(){
+  PM = {
+    confirmedH:510, expectedH:760, behind:9, floatGap:250, dups:3,
+    nudges:[
+      {n:'Trainer, EMEA',v:'0 of 37.5 h'},
+      {n:'Consultant, EMEA',v:'4 of 37 h'},
+      {n:'Consultant, UK',v:'7.5 of 37.5 h'},
+      {n:'Engineer, UK',v:'8 of 37.5 h'},
+      {n:'Consultant, APAC',v:'12 of 37 h'},
+      {n:'Trainer, UK',v:'15 of 37.5 h'},
+    ],
+    approvals:[
+      {n:'Consultant, APAC · Training · 18–19 Nov',h:16},
+      {n:'Consultant, APAC · T&M · 9 Nov',h:4},
+    ],
+    rejecting:null
+  };
+}
+function renderP(){
+  const pct = Math.round(PM.confirmedH/PM.expectedH*100);
+  const rag = pct>=90?['Green','var(--green)']:pct>=60?['Amber','var(--amber)']:['Red','var(--red)'];
+  $('dot').style.background = rag[1];
+  $('ragt').textContent = 'Last week: '+rag[0];
+  $('ragd').textContent = `${pct}% confirmed (${PM.confirmedH} of ~${PM.expectedH} h)`;
+  $('t-behind').textContent = PM.behind; $('t-float').textContent = '~'+Math.round(PM.floatGap)+' h'; $('t-dup').textContent = PM.dups;
+  const open = PM.nudges.filter(x=>!x.done);
+  $('nudge-h').textContent = `Nudge: 3+ days missing (${open.length})`;
+  $('nudgeall').disabled = !open.length;
+  $('nudges').innerHTML = PM.nudges.map((x,i)=>`<div class="prow"><span class="red" style="${x.done?'background:#B9BFCC':''}"></span><span class="n">${x.n}</span><span class="v">${x.v}</span>${x.done?`<span class="nudged">Nudged ${x.done}</span>`:`<button class="btn ghost sm" data-nudge="${i}">Nudge</button>`}</div>`).join('');
+  const ap = PM.approvals;
+  $('appr-h').textContent = `Approve: ${ap.length} log${ap.length===1?'':'s'}, ${ap.reduce((a,x)=>a+x.h,0)} h`;
+  $('apprall').disabled = !ap.length;
+  $('approvals').innerHTML = ap.map((x,i)=>`<div class="prow"><span class="n" style="font-weight:500">${x.n}</span><b style="width:40px;text-align:right">${x.h} h</b><button class="btn sm" data-appr="${i}">Approve</button><button class="btn redo sm" data-rej="${i}">Reject</button></div>`).join('') || '<div class="prow"><span class="n done">All approved</span></div>';
+  const r = PM.rejecting;
+  $('rejbox').innerHTML = r===null ? '' : `<div class="rej"><b>Reject · ${ap[r].n.split(' · ').pop()}:</b><input id="rejtxt" value="Please split across the two projects"><button class="btn sm" id="send">Send</button></div>`;
+}
+const now = () => new Date().toTimeString().slice(0,5);
+$('v-pmo').addEventListener('click', e=>{
+  const d = e.target.dataset;
+  if (d.nudge!==undefined){ const x=PM.nudges[d.nudge]; x.done=now(); PM.behind=Math.max(0,PM.behind-1); log('Nudged '+x.n); toast(`Nudge sent to ${x.n} in Teams, with their own draft`); }
+  if (e.target.id==='nudgeall'){ PM.nudges.forEach(x=>{ if(!x.done){x.done=now(); PM.behind=Math.max(0,PM.behind-1);} }); log('Nudged all'); toast('Nudges sent in Teams'); }
+  if (d.appr!==undefined){ const x=PM.approvals.splice(d.appr,1)[0]; PM.confirmedH+=x.h; PM.rejecting=null; log('Approved '+x.n); toast(`Approved · ${x.h} h locked in Float`); }
+  if (e.target.id==='apprall'){ PM.approvals.forEach(x=>PM.confirmedH+=x.h); log('Approved all'); PM.approvals=[]; PM.rejecting=null; toast('All approved'); }
+  if (d.rej!==undefined){ PM.rejecting=+d.rej; }
+  if (e.target.id==='send'){ const x=PM.approvals.splice(PM.rejecting,1)[0]; const c=$('rejtxt').value; PM.rejecting=null; log(`Rejected ${x.n}: "${c}"`); toast('Rejected · comment sent to the consultant in Teams'); }
+  renderP();
+});
+
+$('reset').addEventListener('click', ()=>{ resetP(); renderP(); audit.length=0; $('audit').textContent='no actions yet'; });
+resetP(); resetC(); renderP();
+</script>
+</body>
+</html>
