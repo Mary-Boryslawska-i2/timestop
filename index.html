@@ -96,8 +96,8 @@ tr.off td{opacity:.45}tr.off td.x{opacity:1}
   <h1>Manager view</h1>
   <p class="sub">Every consultant's confirmed hours, in one place only leadership can open.</p>
   <div class="card">
-    <div class="hd"><h2>Confirmed hours</h2><span class="note">Stored in i2's R&amp;D SLT SharePoint</span></div>
-    <div class="empty"><b>Opens the team's confirmed hours</b>Rows arrive automatically when a consultant presses Confirm all in Teams.<br>You need access to the R&amp;D SLT site to open it.
+    <div class="hd"><h2>Confirmed hours</h2><span class="note">TimeStop – Manager view (Power Apps)</span></div>
+    <div class="empty"><b>Team hours, week by week</b>Who has confirmed, their hours and days, and each person's lines. Updated as soon as a consultant presses Confirm all in Teams.<br>Sign in with your i2 account. Only people the app is shared with can open it.
       <div style="margin-top:14px"><a class="btn pri" id="mgr" href="#" target="_blank" rel="noopener" style="color:#fff">Open manager view</a></div></div>
   </div>
 </section>
@@ -242,7 +242,7 @@ $('day-card').addEventListener('click', e => {
 
 
 // ---------- TEAM: link to the shared store (Power App link replaces this later) ----------
-const MANAGER_URL = 'https://harriscomputer.sharepoint.com/sites/I2Group-i2Group-RDSLT/Lists/TimeStop%20entries/AllItems.aspx';
+const MANAGER_URL = 'https://apps.powerapps.com/play/e/default-d0748657-f5a8-4d8b-8a16-b848c23ea8cb/a/5393eb66-7038-4a4d-a512-e57672db9fef?tenantId=d0748657-f5a8-4d8b-8a16-b848c23ea8cb&hint=bf9b5db7-8376-4f6d-ba1e-8e19eab7be87';
 $('mgr').href = MANAGER_URL;
 
 renderDay();
