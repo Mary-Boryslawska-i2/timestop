@@ -87,21 +87,22 @@ tr.off td{opacity:.45}tr.off td.x{opacity:1}
 <!-- MY DAY -->
 <section class="view on" id="v-day">
   <h1 id="day-title">My day</h1>
-  <p class="sub" id="day-sub">Drafted from your Outlook diary. Check it, pick a project for each line, confirm.</p>
+  <p class="sub" id="day-sub">Drafted from your Outlook diary. Check it here, then confirm in Teams.</p>
   <div class="card" id="day-card"></div>
-  <div class="card" id="hist-card"></div>
 </section>
 
 <!-- TEAM -->
 <section class="view" id="v-team">
-  <h1>Team timesheets</h1>
-  <p class="sub">Who's behind this week, from Float, plus days confirmed in TimeStop.</p>
-  <div class="card" id="float-card"></div>
-  <div class="card" id="conf-card"></div>
+  <h1>Manager view</h1>
+  <p class="sub">Every consultant's confirmed hours, in one place only leadership can open.</p>
+  <div class="card">
+    <div class="hd"><h2>Confirmed hours</h2><span class="note">Stored in i2's R&amp;D SLT SharePoint</span></div>
+    <div class="empty"><b>Opens the team's confirmed hours</b>Rows arrive automatically when a consultant presses Confirm all in Teams.<br>You need access to the R&amp;D SLT site to open it.
+      <div style="margin-top:14px"><a class="btn pri" id="mgr" href="#" target="_blank" rel="noopener" style="color:#fff">Open manager view</a></div></div>
+  </div>
 </section>
 </div>
 <div class="toast" id="toast"></div>
-<input type="file" id="csv" accept=".csv,text/csv" hidden>
 
 <script>
 {
@@ -190,12 +191,13 @@ function renderDay(){
     return;
   }
   $('day-title').textContent = `My day · ${dayLabel}`;
+  if (!lines.length) { card.innerHTML = `<div class="empty"><b>No diary items for ${esc(dayLabel)}</b>There was nothing in your Outlook calendar to draft.</div>`; return; }
   const on = lines.filter(l => !l.off), total = on.reduce((a,l)=>a+(+l.h||0),0);
-  const cs = checks(), blocking = cs.some(c => c.k==='b') || on.some(l => !l.project);
+  const cs = checks(), blocking = cs.some(c => c.k==='b');
   const opts = projects();
   card.innerHTML = `
     <div class="hd"><h2>${on.length} of ${lines.length} diary items · from Outlook</h2>
-      ${confirmed ? `<span class="flag g">Confirmed ${esc(confirmed.at)}</span>` : ''}</div>
+      </div>
     <table>
       <thead><tr><th>Time</th><th>Item and project</th><th class="num">Hours</th><th></th></tr></thead>
       <tbody>${lines.map((l,i)=>`
@@ -216,7 +218,7 @@ function renderDay(){
       <span class="tot">${fmt(total)}</span>
       <span class="note">of <input type="number" id="target" step="0.5" value="${target}" style="width:64px;display:inline-block"> h target ${Math.abs(total-target)<0.01?'':`· ${total<target?fmt(target-total)+' short':fmt(total-target)+' over'}`}</span>
       <span class="grow"></span>
-      <button class="btn pri" id="confirm" ${blocking?'disabled title="Fix the red checks and pick a project for every line"':''}>${confirmed?'Confirm again':'Confirm day'}</button>
+      <span class="note" style="text-align:right">${blocking?"Check the items marked red first. ":""}Looks right? Go back to Teams and press <b style="color:var(--ink)">Confirm all</b>.</span>
     </div>`;
 }
 
@@ -236,94 +238,14 @@ $('day-card').addEventListener('change', e => {
 });
 $('day-card').addEventListener('click', e => {
   if (e.target.dataset.off !== undefined) { const l=lines[e.target.dataset.off]; l.off=!l.off; saveDraft(); renderDay(); }
-  if (e.target.id === 'confirm') {
-    const on = lines.filter(l => !l.off);
-    const at = new Date().toTimeString().slice(0,5);
-    const rec = { date:dayKey, label:dayLabel, at, total:on.reduce((a,l)=>a+l.h,0), lines:on.map(({time,subject,project,h})=>({time,subject,project,h})) };
-    const all = store.get('confirmed', []).filter(c => c.date!==dayKey); all.unshift(rec); store.set('confirmed', all.slice(0,60));
-    toast(`Confirmed · ${fmt(rec.total)}`); renderDay(); renderHist(); renderConf();
-  }
 });
 
-function renderHist(){
-  const all = store.get('confirmed', []);
-  $('hist-card').innerHTML = `<div class="hd"><h2>Confirmed days</h2><span class="note">Saved in this browser</span></div>` +
-    (all.length ? `<table><tbody>${all.slice(0,10).map(c=>`<tr><td>${esc(c.label)}</td><td class="note">${c.lines.length} lines · confirmed ${esc(c.at)}</td><td class="num tot" style="font-size:14px">${fmt(c.total)}</td></tr>`).join('')}</tbody></table>`
-                : `<div class="empty">No days confirmed yet.</div>`);
-}
 
-// ---------- TEAM: real data only ----------
-let F = store.get('float', null); // {rows:[...], cols:{name,email,logged,expected}, file, loaded}
-function parseCSV(text){
-  const rows=[]; let row=[], cell='', q=false;
-  for (let i=0;i<text.length;i++){
-    const c=text[i];
-    if (q){ if(c=='"'){ if(text[i+1]=='"'){cell+='"';i++;} else q=false; } else cell+=c; }
-    else if (c=='"') q=true; else if (c==','){row.push(cell);cell='';}
-    else if (c=='\n'||c=='\r'){ if(c=='\r'&&text[i+1]=='\n')i++; row.push(cell); if(row.some(x=>x.trim()))rows.push(row); row=[];cell=''; }
-    else cell+=c;
-  }
-  row.push(cell); if(row.some(x=>x.trim())) rows.push(row);
-  return rows;
-}
-const guess = (hdr, words) => { const i = hdr.findIndex(h => words.some(w => h.toLowerCase().includes(w))); return i < 0 ? '' : String(i); };
-$('csv').addEventListener('change', async e => {
-  const f = e.target.files[0]; if (!f) return;
-  const rows = parseCSV(await f.text()); if (rows.length < 2) { toast('That file has no rows'); return; }
-  const hdr = rows[0].map(s=>s.trim());
-  F = { hdr, rows: rows.slice(1), file: f.name, loaded: new Date().toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),
-        cols: { name: guess(hdr,['person','name','consultant','employee']), email: guess(hdr,['email','e-mail']),
-                logged: guess(hdr,['logged','actual','confirmed','submitted','hours']), expected: guess(hdr,['capacity','scheduled','expected','planned','contract']) } };
-  store.set('float', F); e.target.value=''; renderFloat();
-});
-function renderFloat(){
-  const card = $('float-card');
-  if (!F) {
-    card.innerHTML = `<div class="hd"><h2>From Float</h2></div>
-      <div class="empty"><b>Float isn't connected</b>Export last week's timesheet or people report from Float as CSV and load it here.<br>It needs a name column and hours logged; hours expected and email are optional. The file stays in this browser.
-      <div style="margin-top:14px"><button class="btn pri" id="load">Load Float CSV</button></div></div>`;
-    return;
-  }
-  const c = F.cols, num = v => parseFloat(String(v??'').replace(/[^0-9.\-]/g,'')) || 0;
-  const people = (c.name!=='' && c.logged!=='') ? F.rows.map(r => ({ name:r[c.name], email:c.email!==''?r[c.email]:'', logged:num(r[c.logged]), expected:c.expected!==''?num(r[c.expected]):null })).filter(p=>p.name) : [];
-  const withExp = people.filter(p => p.expected);
-  const logged = people.reduce((a,p)=>a+p.logged,0), expected = withExp.reduce((a,p)=>a+p.expected,0);
-  const behind = withExp.filter(p => p.logged < p.expected).sort((a,b)=>(a.logged/a.expected)-(b.logged/b.expected));
-  const pct = expected ? Math.round(withExp.reduce((a,p)=>a+Math.min(p.logged,p.expected),0)/expected*100) : null;
-  const sel = (k,label) => `<div><label>${label}</label><select data-col="${k}"><option value="">—</option>${F.hdr.map((h,i)=>`<option value="${i}" ${String(i)===c[k]?'selected':''}>${esc(h)}</option>`).join('')}</select></div>`;
-  const nudge = p => { const msg = encodeURIComponent(`Hi, a nudge from TimeStop: Float shows ${fmt(p.logged)} of ${fmt(p.expected)} logged for last week. Your drafts are in TimeStop in Teams if that helps.`);
-    return p.email ? `<a class="btn sm" href="https://teams.microsoft.com/l/chat/0/0?users=${encodeURIComponent(p.email)}&message=${msg}" target="_blank" rel="noopener">Nudge</a>`
-                   : `<button class="btn sm" data-copy="${esc(decodeURIComponent(msg))}">Copy nudge</button>`; };
-  card.innerHTML = `
-    <div class="hd"><h2>From Float</h2><span class="note">${esc(F.file)} · loaded ${esc(F.loaded)}</span><button class="lnk" id="load">Replace</button></div>
-    <div class="map">${sel('name','Name')}${sel('logged','Hours logged')}${sel('expected','Hours expected')}${sel('email','Email (for Nudge)')}</div>
-    ${!people.length ? `<div class="empty">Pick the Name and Hours logged columns above.</div>` : `
-    <div class="stats">
-      <div class="stat"><b>${people.length}</b><span>people</span></div>
-      <div class="stat"><b>${pct===null?'—':pct+'%'}</b><span>of expected hours logged</span></div>
-      <div class="stat"><b>${expected?behind.length:'—'}</b><span>behind</span></div>
-      <div class="stat"><b>${expected?fmt(Math.max(0,expected-logged)):'—'}</b><span>not yet logged</span></div>
-    </div>
-    ${!expected ? `<div class="empty">Add an Hours expected column to see who's behind.</div>` :
-      !behind.length ? `<div class="empty"><b>Everyone's up to date</b></div>` : `
-    <table><thead><tr><th>Behind</th><th>Logged</th><th class="num hide-s">Missing</th><th></th></tr></thead><tbody>
-      ${behind.map(p=>`<tr><td class="subj">${esc(p.name)}</td><td><span class="meter"><i style="width:${Math.min(100,p.logged/p.expected*100)}%"></i></span><span class="num">${fmt(p.logged)} of ${fmt(p.expected)}</span></td><td class="num hide-s">${fmt(p.expected-p.logged)}</td><td class="x" style="width:110px">${nudge(p)}</td></tr>`).join('')}
-    </tbody></table>`}`}`;
-}
-$('float-card').addEventListener('click', e => {
-  if (e.target.id==='load') $('csv').click();
-  if (e.target.dataset.copy) navigator.clipboard.writeText(e.target.dataset.copy).then(()=>toast('Nudge copied: paste it in Teams'),()=>toast('Copy blocked by the browser'));
-});
-$('float-card').addEventListener('change', e => { if (e.target.dataset.col) { F.cols[e.target.dataset.col]=e.target.value; store.set('float',F); renderFloat(); } });
+// ---------- TEAM: link to the shared store (Power App link replaces this later) ----------
+const MANAGER_URL = 'https://harriscomputer.sharepoint.com/sites/I2Group-i2Group-RDSLT/Lists/TimeStop%20entries/AllItems.aspx';
+$('mgr').href = MANAGER_URL;
 
-function renderConf(){
-  const all = store.get('confirmed', []);
-  $('conf-card').innerHTML = `<div class="hd"><h2>Confirmed in TimeStop</h2><span class="note">This browser only, until TimeStop has a shared store</span></div>` +
-    (all.length ? `<table><tbody>${all.slice(0,14).map(c=>`<tr><td class="subj">You</td><td>${esc(c.label)}</td><td class="note hide-s">${c.lines.length} lines · ${esc(c.at)}</td><td class="num">${fmt(c.total)}</td></tr>`).join('')}</tbody></table>`
-                : `<div class="empty">Nothing confirmed yet.</div>`);
-}
-
-renderDay(); renderHist(); renderFloat(); renderConf();
+renderDay();
 }
 </script>
 </body>
