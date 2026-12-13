@@ -113,7 +113,8 @@ const store = {
   get(k,d){ try{ const v=localStorage.getItem('timestop.'+k); return v?JSON.parse(v):d; }catch(e){ return d; } },
   set(k,v){ try{ localStorage.setItem('timestop.'+k, JSON.stringify(v)); }catch(e){} }
 };
-const today = new Date();
+const _dt = (location.hash.match(/[#&]dt=(\d{4}-\d{2}-\d{2})/)||[])[1];
+const today = _dt ? new Date(_dt+'T12:00:00') : new Date();
 const dayLabel = today.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
 const dayKey = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
 
@@ -149,7 +150,7 @@ function readEvents(){
     return JSON.parse(json).map(e => {
       const t = String(e.title||'').match(/^(\d{1,2}:\d{2})\s+(.*)$/);
       const h = parseFloat(String(e.value||'').replace(',','.')) || 0;
-      return { time: t ? t[1] : '', subject: t ? t[2] : String(e.title||''), h, project:'', off: h >= 8, allday: h >= 8 };
+      return { time: t ? t[1] : '', subject: t ? t[2] : String(e.title||''), h, project:'', off: h >= 8 || /^following:/i.test(t ? t[2] : ''), allday: h >= 8, following: /^following:/i.test(t ? t[2] : '') };
     }).sort((a,b) => a.time.localeCompare(b.time));
   } catch(err) { return 'bad'; }
 }
@@ -166,10 +167,12 @@ function checks(){
   const on = lines.filter(l => !l.off);
   const out = [];
   lines.filter(l => l.allday && l.off).forEach(l => out.push({k:'g', t:`Left out all-day item: ${l.subject}`}));
+  const fol = lines.filter(l => l.following && l.off).length;
+  if (fol) out.push({k:'g', t:`Left out ${fol} meeting${fol>1?'s':''} you're only following`});
   for (let i=0;i<on.length;i++) for (let j=i+1;j<on.length;j++){
     const a=on[i], b=on[j]; if(!a.time||!b.time||a.h>=8||b.h>=8) continue;
     const a0=mins(a.time), a1=a0+a.h*60, b0=mins(b.time), b1=b0+b.h*60;
-    if (a0<b1 && b0<a1) out.push({k:'w', t:`Overlap: ${a.time} ${a.subject} and ${b.time} ${b.subject}`});
+    if (a0<b1 && b0<a1) out.push({k:'w', ov:true, t:`${a.time} ${a.subject} ↔ ${b.time} ${b.subject}`});
   }
   on.filter(l => l.h >= 8).forEach(l => out.push({k:'b', t:`${l.subject}: ${fmt(l.h)}, looks like an all-day item`}));
   const missing = on.filter(l => !l.project).length;
@@ -208,7 +211,7 @@ function renderDay(){
           <td class="x"><button class="lnk" data-off="${i}" title="${l.off?'Include':'Leave out'}">${l.off?'Undo':'✕'}</button></td>
         </tr>`).join('')}</tbody>
     </table>
-    ${cs.length ? `<div class="pad" style="border-top:1px solid var(--line)">${cs.map(c=>`<span class="flag ${c.k}">${esc(c.t)}</span>`).join('')}</div>` : ''}
+    ${cs.length ? `<div class="pad" style="border-top:1px solid var(--line)">${cs.filter(c=>!c.ov).map(c=>`<span class="flag ${c.k}">${esc(c.t)}</span>`).join('')}${(()=>{const o=cs.filter(c=>c.ov); return o.length?`<details style="display:inline-block;vertical-align:top"><summary class="flag w" style="cursor:pointer;list-style:none">${o.length} overlap${o.length>1?'s':''}</summary><div class="note" style="padding:6px 0">${o.map(c=>esc(c.t)).join('<br>')}</div></details>`:''})()}</div>` : ''}
     <div class="foot">
       <span class="tot">${fmt(total)}</span>
       <span class="note">of <input type="number" id="target" step="0.5" value="${target}" style="width:64px;display:inline-block"> h target ${Math.abs(total-target)<0.01?'':`· ${total<target?fmt(target-total)+' short':fmt(total-target)+' over'}`}</span>
